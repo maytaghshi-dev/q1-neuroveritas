@@ -22,10 +22,30 @@ For every sentence, this script:
 import re
 import json
 import argparse
+import sys
 from pathlib import Path
-import numpy as np
-import torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+try:
+    import torch
+    from transformers import AutoTokenizer, AutoModelForSequenceClassification
+except ModuleNotFoundError:
+    candidate_pythons = [
+        Path("/mnt/hdd3/research/academic_style_slm/.venv/bin/python"),
+        Path.home() / ".venv/bin/python",
+    ]
+    for py in candidate_pythons:
+        if py.exists():
+            import subprocess
+            res = subprocess.run([str(py)] + sys.argv)
+            sys.exit(res.returncode)
+    raise
+
+# Import numeric and polarity conservation guard
+try:
+    from check_numeric_conservation import verify_conservation
+except ImportError:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from check_numeric_conservation import verify_conservation
 
 BANNED_CLICHES = re.compile(
     r"\b(?:delve|underscore|underscores|underscored|pivotal|realm|testament|tapestry|"
@@ -90,14 +110,26 @@ def main():
             pn, pa, pnn = map(float, probs[r_idx])
             g1_ok, g1_msg = passes_gate1(clean_pool[r_idx])
             ai_ok = pa <= max(p0_ai + 0.05, 0.35)
+            cons_res = verify_conservation(orig, pool[r_idx])
+            cons_ok = cons_res["conserved"]
+
+            gate_status = "ok"
+            if not g1_ok:
+                gate_status = g1_msg
+            elif not cons_ok:
+                gate_status = f"numeric_violation: {cons_res['details']}"
+            elif not ai_ok:
+                gate_status = "ai_regression"
+
             round_log.append({
                 "round": r_idx,
                 "native": round(pn, 4),
                 "ai": round(pa, 4),
                 "nn": round(pnn, 4),
-                "gate1": g1_msg if not g1_ok else ("ok" if ai_ok else "ai_regression"),
+                "conserved": cons_ok,
+                "gate1": gate_status,
             })
-            if g1_ok and ai_ok and pn > best_nat:
+            if g1_ok and ai_ok and cons_ok and pn > best_nat:
                 best_nat = pn
                 best_idx = r_idx
 

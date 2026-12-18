@@ -8,12 +8,26 @@ Scores every body sentence in a .md or .docx manuscript and flags only high-risk
 import re
 import json
 import argparse
+import sys
 from pathlib import Path
-import torch
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+
+try:
+    import torch
+    from transformers import AutoTokenizer, AutoModelForSequenceClassification
+except ModuleNotFoundError:
+    candidate_pythons = [
+        Path("/mnt/hdd3/research/academic_style_slm/.venv/bin/python"),
+        Path.home() / ".venv/bin/python",
+    ]
+    for py in candidate_pythons:
+        if py.exists():
+            import subprocess
+            res = subprocess.run([str(py)] + sys.argv)
+            sys.exit(res.returncode)
+    raise
 
 DEFAULT_MODEL_DIR = Path(__file__).resolve().parent.parent / "assets" / "style_critic_model"
-FALLBACK_MODEL_DIR = Path("<WORKSPACE>/models/deberta_v3_style_critic")
+FALLBACK_MODEL_DIR = Path("/mnt/hdd3/research/academic_style_slm/models/deberta_v3_style_critic_v4")
 
 
 def extract_text_from_file(path: Path) -> str:
