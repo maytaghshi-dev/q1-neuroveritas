@@ -65,7 +65,7 @@
 | **Google Gemini (`gemini-3.5-flash-lite`)** | **92.6%** | 338 / 365 |
 | **DeepSeek (`deepseek-chat`)** | **91.0%** | 151 / 166 |
 | **OpenAI GPT (`gpt-6.1-terra`)** | **82.6%** | 213 / 258 |
-| **Anthropic Claude (`claude-sonnet-5.5`)** | **80.6%** | 58 / 72 |
+| **Anthropic Claude** | **80.6%** | 58 / 72 |
 
 ---
 
