@@ -1,7 +1,7 @@
 ---
 name: q1-neuroveritas
 description: Use when polishing academic papers. De-AI, QC & dual-gate.
-version: 2.0.0
+version: 1.0.0
 author: Hermes Agent
 license: MIT
 metadata:
