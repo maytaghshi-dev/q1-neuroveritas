@@ -1,94 +1,151 @@
 ---
 name: q1-neuroveritas
 description: Use when polishing academic papers. De-AI, QC & dual-gate.
-version: 1.0.0
+version: 2.0.0
 author: Hermes Agent
 license: MIT
 metadata:
   hermes:
-    tags: [academic-writing, de-ai, polishing, peer-review, dual-gate]
+    tags: [academic-writing, de-ai, polishing, peer-review, dual-gate, five-pass-review]
     related_skills: [humanizer, codex, cursor-agent]
 ---
 
-# Academic De-AI Polish, Native QC & Dual-Gate Pipeline
+# Q1-NeuroVeritas (大融通全流程顶刊发表质检与去 AI 润色引擎)
 
-## When to Use
-- Polishing or de-AIing English/Chinese medical or scientific manuscripts, cover letters, reply letters, or supplements before submission.
-- Running deterministic publication gates (prose audit, pure three-line tables, metadata scrubbing, 1-to-1 live reference verification) plus read-only cross-model native-editor QC.
+> **大融通定位**：本 Skill 完整融合了历史成熟规范 `DeAI-academic-writing`、`manuscript-humanize`、`lieflat-less-ai-tone`、本地轻量判别式小模型裁判（`DeBERTa-v3-large` 435M FP16 v4）以及最新落地的**“五遍过稿自查法”**与**“数字极性守恒守卫”**。  
+> 目标：使医学与科学稿件在语言、结构、图表、数据一致性及文件元数据上，完全达到国际顶刊（*Lancet / NEJM / BJA / Anesthesiology*）资深临床科学家与母语编委独立撰写与排版的发表水准——**零 AI 虚浮腔调、零三线表阴影破绽、零图文数据脱节、零幽灵引文、零文件生成软件指纹**。
 
-Unified publication-grade English/Chinese academic polishing workflow replacing commercial editing services. Combines `DeAI-academic-writing`, `manuscript-humanize`, native-editor semantic QC, and cross-model dual-gate verification.
+**核心工作红线（Core Scope Rule）**：
+- 严禁向作者索要新的湿实验、额外消融或额外随机种子，一切以语言规范、逻辑结构、证据自洽与排版合规为边界。
+- 严禁擅自捏造统计数据、伦理审批号或参考文献；严禁篡改已锁定的原始客观事实。
 
-## Core Anti-Failure Rules (Hard-Won Guardrails)
+---
 
-1. **Single Source of Truth (防源码与成品脱节)**: Never patch `.docx` in place without writing back to the build script (`content.py` / `revise.py`). Every revision flows `source script -> rebuild docx/pdf -> export audit md -> checksum`. Never reuse the same `Path` variable across two target files in a patch script (prevents silent overwrite of `build_sdm1.py` etc.).
-2. **Respect Author-Locked Claims**: Never alter author-locked wording (e.g., prospective registration phrasing, agreed GRADE levels, original correspondence images). If a deterministic linter flags a locked sentence (e.g., a semicolon inside a locked PROSPERO line), keep the sentence verbatim and document the exception in the audit report.
-3. **No Over-Defensive Prose (反过度防御)**: Put exhaustive data-audit trails in the Reply Letter and Supplement, not the main text. Ban self-undermining labels (`fragility of the evidence base`, `temper clinical enthusiasm`, `Following peer-review recommendations`, `Recalibrated`).
-4. **No Reverse Over-Correction**: While stripping AI clichés (`delve`, `underscore`, `pivotal`, `reveal`, `establish`, `yield/yielded`, `via`, prose em-dashes), never introduce casual/journalistic verbs (`cut`, `beat`, `came from`, `stayed stable`, `kept`) or rotate canonical terms (`One Concept, One Term`). Never delete load-bearing logical bridges.
-5. **Context Isolation (去工程黑话)**: Never leak upstream code/ML terms (`pipeline`, `gating`, `fold allocation`, `benchmark`, `Track A`, snake_case/backticks) into clinical headings or prose. Keep `###` headings $\le 7$ content words.
-6. **Heterogeneous Fallback for Gate 2 (防单点额度卡死)**: Gate 2 independent read-only audit MUST use a fresh session/different model from the drafter. If Codex (`codex exec -s read-only`) hits quota or sandbox errors, fall back to another model/agent executing the exact same 7-gate prompt and record the actual verifier honestly.
-7. **Cross-Artifact Claim Sync (防正文改了补充材料没改)**: Any change to a factual claim, protocol-deviation list, number, or rationale must be grepped and applied to EVERY artifact that states it — manuscript, supplement/SDM, reply letter, tables — before rebuilding. A wording fix applied only to the manuscript leaves the supplement contradicting it, and reviewers open both.
-8. **Plan Review Before Batch Execution**: Before committing a batch of edits that touches methods, registration, statistics, or author-locked wording, write the change plan with exact old→new strings for every file and route it to an independent read-only reviewer (`codex exec -m <model> -s read-only`, see the codex skill) FIRST. Self-review misses cross-artifact desyncs, regulatory-wording conflicts (e.g. "approved" for an off-label use), and result-driven causal phrasing that an adversarial reader catches in one pass.
-9. **Verify rebuild chains by artifacts, never by piped exit codes**: A wrapper script may lack `set -e` and die mid-chain — internal QA assertions (a word-count band, an old-string count) abort after content legitimately grew — leaving exported markdown/audits stale while an outer `cmd | tail; echo $?` reports **tail's** 0 as success. Capture the inner exit code unpiped (`cmd >log 2>&1; EC=$?`) or use `$PIPESTATUS[0]`, and confirm downstream artifacts' mtimes advanced past the source edit (e.g. exported `manuscript.md` newer than the patched build script) before claiming a pass. Classify every assertion you hit: **fact assertions** (numbers, locked claims, reference counts) are fixed by correcting content; **design bands** (word-count ranges, score thresholds) are widened deliberately when content changed on purpose — never silently relax the former, never let the latter block a justified edit.
-10. **Dual-Gate Sol Sign-Off Contract Compliance**: The automated publication audit (`deai_full_audit.py` / `gate.sh`) strictly requires the independent reviewer's report to include an explicit `## Gate H` section (Heading Conciseness & Clinical Jargon Review) and an explicit closing verdict line matching `All Pass` or `Pass with Minor Comments`. Ensure the evaluator prompt requests these exact section headers and verdict tokens so Gate 9 receipt validation passes without syntax-level retries.
-11. **Deterministic Locale & Checksum Guards**: Always run checksum checks under `LC_ALL=C` (`LC_ALL=C sha256sum -c CHECKSUMS.sha256`) or check the process return code (`$? == 0`). Non-English host locales (e.g. `zh_CN.UTF-8`) render localized status strings (such as `: 成功` instead of `: OK`), which causes naive string-matching verification scripts to falsely report total checksum failure.
-12. **Zero-Touch Auxiliary Package Isolation (多语言/评审镜像隔离)**: When requested to generate secondary or translated review packages (e.g. Chinese translation pack `*_CN.zip`), build strictly into an isolated target folder (`deliverables_CN/`). Mirror every deliverable with bilingual mapping, provide readable `.md` text alongside `.docx` for rapid terminal inspection, bundle original vector figure PDFs, and re-run canonical `CHECKSUMS.sha256` immediately after to deterministically prove zero collateral mutation of the primary submission package.
-13. **Numeric & Polarity Conservation Over Blind Freezing (数字极性守恒与呼吸感解耦)**: Never simply freeze all numeric sentences and allow suffocating stat-dumps to survive unchecked. Dense paragraph-level stat-piling with zero breathing room is a hallmark of naive AI generation. Sentence splitting and restructuring ("claim first, numbers second") are actively encouraged to restore natural clinical cadence. HOWEVER, every rewrite must run through the automated guard (`scripts/check_numeric_conservation.py`): every number, percentage, sample size, unit, confidence interval, and clinical polarity direction (`reduced / higher / uncertain / no difference`) must be 100% conserved. Missing numbers or polarity inversions trigger an immediate hard abort.
-14. **Empirical Discipline Baseline vs. Goodhart Zero-Chasing (拒绝盲目清零与风格刷分)**: Pre-ChatGPT (2018–2022) pure-blood native Q1 medical literature inherently exhibits an empirical baseline false-positive rate (~10% $P_{\text{AI}} > 0.5$, median $P_{\text{native}} \approx 0.60$) due to formal, rigorous passive medical syntax. Never treat "high-risk count = 0" as an unbending target. Chasing a score of 0 destroys legitimate medical terminology and forces artificial mutations. Conclude editing as soon as prose enters the natural discipline baseline and clears deterministic Gate-1 cliché linters.
+## 一、全局操作纪律（三大先验铁律）
 
-## Five-Pass Pre-Submission Protocol (五遍过稿与统筹自查法)
+1. **论文是发布会，不是实验流水账（Product-Launch Framing, Not a Lab Work-Log）**：
+   - 绝不按时间顺序记叙“我们做了什么、试了什么、什么失败了”；全文叙事紧扣最强核心主张展开。
+   - 摘要与引言开头开门见山：**临床痛点（Problem） $\to$ 知识空白（Gap） $\to$ 解决方案（Approach） $\to$ 最硬证据（Hardest Evidence）**。
+   - 严禁任何自损贬低句式（`unfortunately`, `disappointingly`, `still lags behind`; 中文“遗憾的是 / 仍明显落后 / 效果有限”）。不在结论中无端背刺自己的核心论点。
+   - **实验主张对齐（Claim-to-Evidence Matrix）**：摘要、引言与结论中的每一句关键主张，必须在正文表、图或核验数据中找到唯一确证源头。
+2. **修改举证责任（Evidence-Burden Change-Request Discipline）**：
+   - 在已有成熟清稿基础上修改时，任何实质性改动必须满足四要素：(a) 现有表述何处有瑕疵；(b) 不改是否会导致误导或学术失真；(c) 最小必要修改建议；(d) 联动核查是否影响摘要、正文、附录、投稿信或核对表，杜绝“按下葫芦浮起瓢”。
+3. **“先写后修”两阶段工作流（Sequential Pipeline）**：
+   - 第一阶段确立逻辑脊梁（Toulmin 论证骨架、因果动词标定、统一术语台账 `term_ledger.json`）；
+   - 第二阶段（本 Skill 核心）接管开展宏观定位、图表自洽、数据极性守恒、引文闭环、去 AI 味及双门禁终审。
 
-Strict execution sequence: **先结构（Structure）、再内容（Content）、最后格式（Format）** — never polish layout before figures and section boundaries are frozen (see `references/pre-submission-five-pass-checklist.md`).
+---
 
-### Pass 1: Macro Structure & Placement (第一遍·只看结构定位)
-- Verify section boundaries without editing prose: Abstract, Introduction, Methods, Results, Discussion, Conclusions.
-- Confirm Results reports purely objective findings (no clinical speculation); Discussion addresses mechanisms, clinical implications, and genuine limitations without regurgitating Results; Conclusions delivers a concise takeaway without copy-pasting the Abstract.
-- Verify 5-part structured Abstract (Background, Methods, Results, Conclusions, Key words) with concrete numbers anchored to primary endpoints.
+## 二、核心反失败十四条铁律（Core Anti-Failure Rules）
 
-### Pass 2: Figures & Tables Self-Sufficiency (第二遍·只看图表自洽)
-- **Blindfold Check**: Ensure every figure legend can be understood independently with the main text covered.
-- **Pure Three-Line Tables**: Top/bottom rules `1.5 pt`, header mid-rule `0.75 pt`, zero vertical lines, zero background shading (`<w:shd>`). Ensure every column carries units, and all abbreviations/significance markers are fully defined in table notes.
-- Cross-check figure labels, axis physical units, effect directionality arrows, and cohort counts against manuscript text.
+1. **单一真实事实源（Single Source of Truth，防源码与成品脱节）**：
+   - 绝不在修改生成的 `.docx` 上手动涂抹。每一次修订必须严格流转：`源码构建脚本 -> rebuild 重新生成 docx/pdf -> export 导出 audit markdown -> checksum 哈希校验`。严禁在补丁脚本中跨两个文件复用同一 `Path` 变量以防意外踩踏覆写。
+2. **尊重作者锁定主张（Respect Author-Locked Claims）**：
+   - 绝不改动已与作者敲定的锁定表述（如前瞻性注册措辞、已定稿的 GRADE 评级、原始通讯截图等）。若静态检查器报错（如 PROSPERO 句括号内分号），保留原句并在审计报告中明确列为已签核特例。
+3. **反过度防御与防杠剪刀（Anti-Defensive & Scissor Test）**：
+   - 详尽的数据审计流水放回复信与补充材料，正文主线坚决干脆利落。封杀自贬标签（`fragility of the evidence`、`temper clinical enthusiasm`）。
+   - 剪刀测试：若一句话的存在纯粹是为了防杠而非推进论证，坚决删除；但**绝不能误删承重逻辑桥梁**与核心论证凭据。
+4. **反过度纠偏与术语锁定（No Reverse Over-Correction & Term Lock）**：
+   - 剔除 AI 套话时，绝不引入轻佻新闻俚语（`cut`, `beat`, `came from`, `stayed stable`）；严格执行“一概念一词（One Concept, One Term）”，严禁同义词乱跳。
+5. **去工程黑话（Context Isolation）**：
+   - 严禁任何上游代码或机器学习词汇（`pipeline`, `gating`, `Track A`, snake_case）泄漏进临床正文或标题。三级标题（`###`）实词不超过 7 个。
+6. **双门禁异构兜底（Heterogeneous Fallback for Gate 2）**：
+   - Gate 2 独立只读终审必须使用全新独立会话与异构模型（如 `codex exec -m gpt-6.2-sol -s read-only`）。若遇配额或网络阻断，切换独立异构模型按同一提示词执行，如实记录审核员身份。
+7. **跨文件主张同步（Cross-Artifact Claim Sync）**：
+   - 正文修改任何事实主张、方案偏离、数据或依据，必须同步检索并更新至所有关联文件（清稿、补充材料 SDM、回复信、表格、附信），杜绝正文改了附录没改。
+8. **批量修改前先出计划审核（Plan Review Before Batch Execution）**：
+   - 涉及方法、注册、统计或作者锁定句的批量改动前，先输出包含新旧原句对比的修改计划，交独立只读评审把关后再落地。
+9. **凭产物 mtime 验真，不信管道假退出码（Verify Rebuild Chains by Artifacts）**：
+   - 包装脚本未设 `set -e` 时可能中途断言失败，但管道 `cmd | tail` 仍返回 0。必须通过捕获无管道退出码（`EC=$?`）并核查下游导出文件（如 `manuscript.md`）修改时间确实晚于源码修改，确认真实成功。区分事实断言（必须修正数据）与设计带宽（合理调整上限）。
+10. **Sol 签字契约合规（Dual-Gate Sign-Off Contract）**：
+    - 自动化门禁脚本（`deai_full_audit.py`）硬性检验独立报告中包含显式 `## Gate H`（标题与术语审查）以及 `All Pass` 或 `Pass with Minor Comments` 终局裁决行。
+11. **确定性区域语言环境（Deterministic Locale & Checksums）**：
+    - 运行哈希校验一律加环境变量 `LC_ALL=C sha256sum -c CHECKSUMS.sha256`，防范中文语言环境下因输出“`: 成功`”而非“`: OK`”导致脚本误报全盘失败。
+12. **零碰触辅助包隔离（Zero-Touch Auxiliary Package Isolation）**：
+    - 制作翻译包或中文审核包时，严格在独立目录（`deliverables_CN/`）下生成，并同步输出 `.md` 与 `.docx`，附带原矢量图件，完成后重测英文主包哈希，确保字节级零污染。
+13. **数字与极性守恒守卫（Numeric & Polarity Conservation Over Blind Freezing）**：
+    - 绝不死板死锁所有带数字的句子。段落内数据堆砌过密、毫无呼吸感同样是拙劣 AI 文的破绽。允许并鼓励拆解长句、重塑节奏（“先下临床定论，再跟统计数据”）。
+    - **但所有改写必须通过自动化守恒守卫**（`scripts/check_numeric_conservation.py`）：改写前后所有数值、百分比、样本量、单位、置信区间及临床极性方向（`reduced / higher / uncertain / no difference`）必须 100% 守恒，漏数或极性反转直接一票否决。
+14. **学科自然基线认知（Discipline Natural Baseline vs. Goodhart Zero-Chasing）**：
+    - 实测证明：2018–2022 纯血母语中科院一区医学文献天然具备 ~10% 的 AI 假阳性率（$P_{\text{AI}} > 0.5$）与约 0.60 的平均母语分。**严禁把“高危句清零”当作硬指标**，盲目刷 0 只会逼模型摧毁严密的学术医学句法。只要文章压入学科自然基线、清除了恶性模板套话即刻收兵。
 
-### Pass 3: Numeric Consistency, Polarity Guard & Breathing Room (第三遍·只看数字一致性与呼吸感)
-- Systematically grep `%`, `±`, `P =`, `P <`, `OR`, `RR`, `MD`, `CI`, `n =`, `N =` across the manuscript and triangulate 100% across Abstract $\leftrightarrow$ Results prose $\leftrightarrow$ Tables $\leftrightarrow$ Forest plots $\leftrightarrow$ Reply letter.
-- **Breathing Room Restructuring**: Identify suffocating, number-heavy run-ons ($\ge 4$ stats or consecutive nested parentheses) and split them into rhythmic clinical sentences ("Main clinical finding" + "Supporting effect estimates & CIs").
-- Enforce `scripts/check_numeric_conservation.py --orig "..." --cand "..."` to deterministically verify zero numeric loss, zero hallucinated values, and zero directionality inversion.
+---
 
-### Pass 4: References & Registry 1-to-1 Loop (第四遍·只看参考文献与引文闭环)
-- Enforce bi-directional 1-to-1 parity: every text citation exists in bibliography; every bibliography entry is cited in text.
-- Verify strictly monotone first-citation order (`[1]` to `[N]` without gaps or inversions).
-- Perform post-citation punctuation sweeps (scan for `et al.^[N] CapitalWord` missing periods or `et al.[N].` double periods).
-- Verify inclusion of landmark trials and reviews from the past 5 years so peer reviewers cannot fault missing recent context.
+## 三、五遍过稿自查法（Five-Pass Pre-Submission Protocol）
 
-### Pass 5: Language Cadence, Bounded De-AI & Friction Points (第五遍·才读语言呼吸感与阻滞点)
-- Read continuously from start to finish. Mark sentences that force the reader to pause or look back — these are the true structural friction points.
-- Export proxy env vars (`http_proxy` / `https_proxy`) before running `--verify-refs` so live registry checks do not stall, then run the unified audit script bundled at `scripts/deai_full_audit.py`:
+> **检查顺序铁律：先结构、再内容、最后格式**。绝不在未定稿前花时间排版，防止删改图表导致排版返工。（详细操作清单见 `references/pre-submission-five-pass-checklist.md`）。
 
-```bash
-export http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
-python3 scripts/deai_full_audit.py \
-  --ms /abs/path/manuscript.md \
-  --supp /abs/path/supplement.md \
-  --cover /abs/path/cover_letter.md \
-  --sub-dir /abs/path/deliverables \
-  --term-lock /abs/path/term_ledger.json \
-  [--sol-report /abs/path/sol_audit_report.md] \
-  [--verify-refs]
+```
+[第 1 遍·宏观结构] ──> [第 2 遍·图表自洽] ──> [第 3 遍·数字与极性] ──> [第 4 遍·引文闭环] ──> [第 5 遍·语言阻滞点]
+      │                     │                     │                     │                     │
+   位置与归属            独立可读三线表          100% 三角互验与呼吸感       双向检索无断号          自然基线与去AI味
 ```
 
-- Check `audit.py` + `humanizer_check.py` (under `scripts/`). For Chinese manuscripts ($\ge 500$ chars), run `lieflat/detect.py`.
-- **Local SLM Style Critic (`DeBERTa-v3-large` 435M FP16 v4 in `assets/style_critic_model/` + `scripts/score_manuscript.py`)**:
-  - Score all body sentences across the full manuscript without a priori section exclusion.
-  - Route editable high-risk sentences (`risk >= 0.70`, skipping author-locked sentences) to diagnosis-routed prompts:
-    - `HIGH_AI`: Strip AI transitions (`delve`, `pivotal`, `underscore`, `tapestry`); break uniform clause symmetry into varied cadence; revert to plain clinical verbs.
-    - `HIGH_NON_NATIVE`: Correct Chinglish prepositional frames, articles (`a/the`), and clinical collocations.
-    - `Argmax Rollback & Early Stop (`scripts/select_best_rewrites.py`)`: Track up to 3 candidate rounds, auto-reject Gate-1 violations, select `argmax(p_native)` with semantic-drift penalty, and roll back to original if regression occurs. Stop once text aligns with the natural discipline baseline.
-- **Cross-Model Native-Editor QC & Independent Sol Dual-Gate**:
-  - Reviewer prompt in `references/native-editor-qc-prompt.md`.
-  - Execute `references/sol_standard_audit_prompt.md` read-only, ensure explicit `## Gate H` and `All Pass / Pass with Minor Comments` verdict, produce `sol_audit_report.md`, and re-run `deai_full_audit.py --sol-report sol_audit_report.md`.
-- **Cross-Model Native-Editor QC**: Run a fresh read-only reviewer using `references/native-editor-qc-prompt.md` (focused on Chinglish/translationese, articles `a/the`, prepositions, pronoun ambiguity, clinical collocations, and zero factual drift).
-- **Independent 7-Gate Dual-Gate Sign-Off**: Execute `references/sol_standard_audit_prompt.md` read-only (Gate H headings veto, Prose/Register, Gate R reference anti-hallucination, Tables/Figures, Metadata, PDF rendering, Checksums), write `sol_audit_report.md`, and re-run `deai_full_audit.py --sol-report sol_audit_report.md`.
+### 第一遍·只看结构定位（Structure & Placement）
+- 不动字句，只查位置归属：
+  - **摘要**：五句话骨架（背景/方法/主要发现/临床结论/关键词），必须含核心样本量与主效应值；
+  - **引言**：背景 $\to$ 矛盾 $\to$ PICO 明确，严禁剧透结论；
+  - **方法**：设计透明、数据库时限、真实性工具（INSPECT-SR）、统计模型可重复；
+  - **结果**：**只报客观事实，绝不夹杂推论或解释**；
+  - **讨论**：机制剖析、临床异同、真实局限性，**绝不复读结果流水账**；
+  - **结论**：提炼最核心启示，**绝不照抄摘要**。
 
-## Commercial Editing Boundary & Public Release Hygiene
-- Only pay for commercial editing if the journal editor explicitly mandates uploading a third-party **Certificate of Editing**. Otherwise, this 3-pass pipeline + truthful language-editing statement in the Reply Letter suffices.
-- **Public release & promotional copy**: When publishing this skill to GitHub or drafting public posts (e.g., Xiaohongshu / README), **omit real commercial editing company names** (refer generically to commercial editing services / 商业润色机构 to avoid commercial-disparagement risk), use clean model-family names (e.g., `Claude` rather than internal tier/version tags) in public copy, provide bilingual `README.md` + `README_CN.md` with a top language switcher and matching EN/CN figures, scrub personal paths, tokens, and private manuscript titles before pushing, exclude >100 MB weight files from git history (upload the portable `.tar.gz` bundle to GitHub Releases instead, passing release notes via `--notes-file` rather than double-quoted `--notes` so bash does not execute backticks), and render ROC/AUC or graphical-abstract figures from real `roc_curve` coordinates via headless Chromium (`--headless=new --force-device-scale-factor=2 --screenshot=...`). Never hand-draw approximate SVG brand logos in figures — fetch official vector SVGs from `@lobehub/icons-static-svg` or `cdn.simpleicons.org` and inline them cleanly.
+### 第二遍·只看图表自洽（Figures & Tables Self-Sufficiency）
+- 遮住正文，独立审阅图表：
+  - **盲测检查（Blindfold Check）**：不看正文能否读懂图表全部轴系、分组、样本量及显著性标记；
+  - **严格纯三线表（Pure Three-Line Tables）**：顶底线 `1.5 pt`，栏目线 `0.75 pt`，零竖线，**绝对禁止 `<w:shd>` 阴影底纹**；每列带量纲单位，表注定义全部首字母缩写；
+  - **图件规格**：矢量 PDF/EPS，分辨率 $\ge 300$ dpi，坐标轴物理量纲完备，图题在下，表题在上。
+
+### 第三遍·只看数字一致性与呼吸感（Numbers & Breathing Rhythm）
+- 全文正则全局扫 `%`、`±`、`P =`、`P <`、`OR`、`RR`、`MD`、`CI`、`n =`、`N =`：
+  - **四维三角核查**：摘要数字 $\leftrightarrow$ 正文结果 $\leftrightarrow$ 表格数值 $\leftrightarrow$ 森林图/插图，100% 吻合；
+  - **呼吸感重塑（Breathing Room）**：识别单句 $\ge 4$ 个统计量或连续嵌套括号的窒息长句，拆为节奏短句；
+  - **硬守卫把关**：调用 `python3 scripts/check_numeric_conservation.py --orig "..." --cand "..."` 确保数值与极性零失真。
+
+### 第四遍·只看参考文献与引文闭环（References & Registry Loop）
+- 引文双向审查：
+  - **双向 1 对 1**：正文所引文末必有，文末所列正文必引；
+  - **首次引用单调递增**：文内首次出现顺序严格 `[1]` 到 `[N]`，绝无乱序、跳号或断号；
+  - **标点闭环**：排查上标引文后的漏句号或多余双句号（`et al.^[N] Word` 漏句号或 `et al.[N].` 双句号）；
+  - **近五年文献把关**：核查近五年行业标志性试验与指南无遗漏。
+
+### 第五遍·才读语言呼吸感与阻滞点（Language Cadence & Friction Points）
+- 从头到尾连贯通读，标出“需要回头看才能读懂”的卡顿点；
+- 运行确定性门禁与本地 SLM 小模型（`DeBERTa-v3-large` v4）：
+  ```bash
+  export http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
+  python3 scripts/deai_full_audit.py \
+    --ms /abs/path/manuscript.md \
+    --supp /abs/path/supplement.md \
+    --cover /abs/path/cover_letter.md \
+    --sub-dir /abs/path/deliverables \
+    --term-lock /abs/path/term_ledger.json \
+    [--sol-report /abs/path/sol_audit_report.md] \
+    [--verify-refs]
+  ```
+- 中文成稿（$\ge 500$ 字）执行 `python3 scripts/lieflat/detect.py`；
+- 对高危句按原因分流（`HIGH_AI` 剥除假大空连词 / `HIGH_NON_NATIVE` 矫正介词与冠词），最多尝试 3 轮改写，通过 `scripts/select_best_rewrites.py` 执行 `argmax(p_native)` 择优并施加语义漂移惩罚，收益不足自动回退原句，压入自然基线即止。
+- **独立 7-Gate 双门禁终审**：按 `references/sol_standard_audit_prompt.md` 执行只读评审，产生包含 `## Gate H` 与 `All Pass / Pass with Minor Comments` 的终审报告。
+
+---
+
+## 四、修回提交前最终清单（Pre-Flight Checklist）与审稿心态
+
+| 检查大项 | 具体核对要点 | 交付验收标准 |
+|---|---|---|
+| **排版规格** | 目标期刊模板、连续行号（Line Numbers）、页码 | 字体字号严格统一，词数符合范围 |
+| **图件表格** | 300+ dpi，三线表无竖线底纹，量纲缩写全覆盖 | 独立可读性通过，正文引用与图表编号 100% 对应 |
+| **附属文件** | 定制 Cover Letter、数据共享声明、利益冲突、伦理批件 | Cover Letter 明确说明为何契合该刊定位 |
+| **修回格式** | 清稿（Clean）与标色修改稿（Marked Manuscript） | 红色删除线 + 黄色高亮；**绝对不用 Word 追踪修订 XML 标签** |
+| **审稿心态** | 逐条回复信（Point-by-point Response Letter） | 能改立改；不能改的摆出先验方案（PROSPERO）或权威指南礼貌论证 |
+
+---
+
+## 五、商业润色边界与公开仓库发布规范
+
+1. **商业机构回避原则**：只有当期刊主编明确强制要求上传第三方商业润色机构证明（Certificate of Editing）时才考虑付费商业润色；否则本 Skill 的五遍过稿自查 + 真实透明的 AI 使用声明完全符合绝大多数顶刊投稿规范。
+2. **开源发布与宣发合规**：
+   - 公开文案与宣传材料（如 GitHub / 小红书 / 微信公众号）中，**严禁提及具体商业润色公司名称**（统一泛称为“传统商业润色机构”），杜绝不正当竞争或商誉纠纷风险；
+   - 提及大模型时采用中性家族名（如 `Claude`、`GPT`、`Gemini`）；
+   - 提供中英双语文档（`README.md` 与 `README_CN.md`）；
+   - 推送至公开仓库前，彻底排查并清除所有个人物理路径、API 密钥、Token 及未发表稿件隐私信息。大于 100 MB 权重文件通过 GitHub Releases 分发，不塞进 git 历史。
