@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Local Academic Style Critic (DeBERTa-v3-base, trained on 2018-2022 pre-LLM native-English Q1
+Local Academic Style Critic (DeBERTa-v3-large 435M, trained on 2018-2022 pre-LLM native-English Q1
 clinical prose vs LLM-polished & non-native clinical prose).
 Scores every body sentence in a .md or .docx manuscript and flags only high-risk sentences
 (AI cadence or Chinglish/non-native phrasing) for surgical editing.

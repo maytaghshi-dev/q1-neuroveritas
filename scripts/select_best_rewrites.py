@@ -60,7 +60,8 @@ def strip_cit(text: str) -> str:
 
 
 def passes_gate1(text: str) -> tuple[bool, str]:
-    if "—" in text or "–" in text:
+    # Reject em-dash (—) or spaced parenthetical en-dash ( – ), NOT numeric range en-dash (0.13–0.42).
+    if "—" in text or re.search(r"\s–\s", text):
         return False, "em_dash"
     m = BANNED_CLICHES.search(text)
     if m:
@@ -81,24 +82,44 @@ def main():
     cal_file = model_dir / "calibration.json"
     cal = json.loads(cal_file.read_text(encoding="utf-8")) if cal_file.exists() else {}
     temp = float(cal.get("temperature", 1.0))
+    ctx_win = int(cal.get("context_window", 1))
+    max_len = int(cal.get("max_len", 320))
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tok = AutoTokenizer.from_pretrained(model_dir)
     model = AutoModelForSequenceClassification.from_pretrained(model_dir)
     if device == "cuda":
         model = model.half()
+    else:
+        model = model.float()
     model.to(device).eval()
+    sep_tok = tok.sep_token or "[SEP]"
 
     decisions = []
     for item in items:
         sid = item.get("id", "?")
         orig = item["original"]
+        prev_s = strip_cit(item.get("prev", ""))
+        next_s = strip_cit(item.get("next", ""))
         cands = item.get("candidates", [])
         pool = [orig] + list(cands)
         clean_pool = [strip_cit(x) for x in pool]
 
+        # Match score_manuscript.py 3-sentence context window & max_len when prev/next are provided
+        if ctx_win >= 3 and (prev_s or next_s):
+            model_inputs = []
+            for s in clean_pool:
+                if prev_s and next_s:
+                    model_inputs.append(f"{prev_s} {sep_tok} {s} {sep_tok} {next_s}")
+                elif prev_s:
+                    model_inputs.append(f"{prev_s} {sep_tok} {s}")
+                else:
+                    model_inputs.append(f"{s} {sep_tok} {next_s}")
+        else:
+            model_inputs = clean_pool
+
         with torch.no_grad():
-            enc = tok(clean_pool, padding=True, truncation=True, max_length=160, return_tensors="pt").to(device)
+            enc = tok(model_inputs, padding=True, truncation=True, max_length=max_len, return_tensors="pt").to(device)
             probs = torch.softmax(model(**enc).logits.float() / temp, dim=-1).cpu().numpy()
 
         p0_nat, p0_ai, p0_nn = map(float, probs[0])
