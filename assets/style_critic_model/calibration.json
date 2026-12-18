@@ -1,0 +1,7 @@
+{
+  "temperature": 0.9719,
+  "context_window": 3,
+  "max_len": 320,
+  "val_nll_raw": 0.2842,
+  "val_nll_cal": 0.284
+}

@@ -1,0 +1,61 @@
+{
+  "version": "v4_context3_denoised",
+  "base_model": "microsoft/deberta-v3-large",
+  "context_window": 3,
+  "label_smoothing": 0.05,
+  "boilerplate_dropped": {
+    "native": 170,
+    "ai": 233,
+    "nn_synth": 38,
+    "nn_raw": 225
+  },
+  "lazy_ai_dropped": 8987,
+  "best_checkpoint": "checkpoints/best-epoch-1.00",
+  "best_val_risk_auroc": 0.9726,
+  "temperature": 0.9719,
+  "test_nll_raw": 0.3053,
+  "test_nll_calibrated": 0.3057,
+  "train_sents": 57062,
+  "val_sents": 7578,
+  "test_sents": 6517,
+  "train_papers": 1600,
+  "val_papers": 200,
+  "test_papers": 200,
+  "ai_vendor_counts": {
+    "gpt-6.1-terra": 2908,
+    "gemini-3.5-flash-lite": 3837,
+    "deepseek-chat": 1952,
+    "qwen3-4b-instruct": 3876,
+    "claude-sonnet-5.5": 549,
+    "mimo_synth": 10597
+  },
+  "vendor_test_recall": {
+    "claude-sonnet-5.5": "58/72 (0.806)",
+    "deepseek-chat": "151/166 (0.910)",
+    "gemini-3.5-flash-lite": "338/365 (0.926)",
+    "gpt-6.1-terra": "213/258 (0.826)",
+    "mimo_synth": "873/931 (0.938)",
+    "qwen3-4b-instruct": "306/319 (0.959)"
+  },
+  "macro_f1": 0.8837,
+  "risk_auroc": 0.9683,
+  "ai_auroc": 0.9882,
+  "confusion_matrix": [
+    [
+      1750,
+      130,
+      230
+    ],
+    [
+      117,
+      1939,
+      55
+    ],
+    [
+      142,
+      80,
+      2074
+    ]
+  ],
+  "classification_report": "              precision    recall  f1-score   support\n\n   native_q1     0.8711    0.8294    0.8497      2110\n    ai_style     0.9023    0.9185    0.9103      2111\n  non_native     0.8792    0.9033    0.8911      2296\n\n    accuracy                         0.8843      6517\n   macro avg     0.8842    0.8837    0.8837      6517\nweighted avg     0.8840    0.8843    0.8839      6517\n"
+}
