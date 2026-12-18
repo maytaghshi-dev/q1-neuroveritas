@@ -1,6 +1,10 @@
+<div align="center">
+
 # Q1-NeuroVeritas
 
-**A Closed-Loop Neural Style Critic, De-AI Engine, and Dual-Gate Publication Audit Framework for Q1 Clinical & Biomedical Manuscripts**
+**A Closed-Loop Calibrated Neural Style Critic, De-AI Engine, and 10-Gate Publication Auditor for Q1 Clinical & Biomedical Manuscripts**
+
+**English** | **[简体中文](README_CN.md)**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Backbone](https://img.shields.io/badge/Backbone-DeBERTa--v3--large%20(435M%20FP16)-blueviolet)](assets/style_critic_model/config.json)
@@ -8,64 +12,40 @@
 [![Risk AUROC](https://img.shields.io/badge/Risk%20AUROC-0.9683-brightgreen)](assets/style_critic_model/eval_report.json)
 [![Hardware](https://img.shields.io/badge/Inference-Laptop%20CPU%20%2F%20GPU%20Offline-orange)](#quick-start)
 
+</div>
+
+---
+
+<p align="center">
+  <img src="graphical_abstract.png" alt="Q1-NeuroVeritas Graphical Abstract" width="100%" />
+</p>
+
 > **Stop paying $100–$450 per manuscript for generic commercial editing — and stop trusting blind LLM self-polishing.**
 >
-> **Q1-NeuroVeritas** pairs a **435M calibrated bidirectional neural style critic** (trained on 2,000 pre-ChatGPT Q1 clinical papers and 6 major LLM families) with an **automated 10-gate publication auditor** and a **2,000-sentence native Q1 style anchor bank** to guide surgical, fact-preserving manuscript refinement completely offline.
+> **Q1-NeuroVeritas** pairs a **435M calibrated bidirectional neural style critic** (trained on 2,000 pre-LLM Q1 clinical papers and 6 major LLM families) with an **automated 10-gate publication auditor**, a **2,000-sentence native Q1 style anchor bank**, and a **Best-of-N Argmax Rollback selector** to guide surgical, fact-preserving manuscript refinement completely offline.
 
 ---
 
 ## Why Q1-NeuroVeritas?
 
 Standard LLM academic polishing fails in two opposite ways:
-1. **Unchecked AI Prose Drift**: LLMs claim a manuscript is "publication-ready" while injecting unmistakable AI cadence (*delve, underscore, pivotal, uniform sentence length, formulaic contrast transitions*).
-2. **Defensive Over-Correction & Data Drift**: Small generative models risk altering clinical endpoints, *P* values, or effect direction; naive "anti-AI" prompts produce choppy, awkward prose.
+1. **Unchecked AI Prose Drift**: LLMs claim a manuscript is "publication-ready" while injecting unmistakable AI cadence (*delve, underscore, pivotal, uniform sentence length, formulaic transitions*).
+2. **Over-Correction & Data Drift**: Small generative models risk altering clinical endpoints, *P* values, or effect polarity; naive "anti-AI" prompts produce choppy, awkward prose.
 
-**Q1-NeuroVeritas solves this with a strict Critic–Rewriter separation:**
-- **Flagship LLMs** handle clinical rewriting under strict meaning-preservation rules.
-- **Our local 435M neural critic** acts as an **offline, zero-API-cost, calibrated radar** — never rewriting text directly, only pinpointing exact sentences with residual **AI cadence** or **non-native/Chinglish phrasing**, pairing each flagged sentence with **section-matched 2018–2022 native Q1 exemplars**, and re-scoring until the manuscript clears both gates.
-
----
-
-## Architecture
-
-```text
-                     ┌────────────────────────────────────────┐
-                     │      Raw / Draft Clinical Manuscript   │
-                     └───────────────────┬────────────────────┘
-                                         ▼
-           ┌───────────────────────────────────────────────────────────┐
-           │   Pass 1 — Surgical Clinical Register Polish (LLM)        │
-           │   • Preserves 100% of numbers, P values & polarity        │
-           │   • Anchored by 2,000-sentence Pre-ChatGPT Q1 Style Bank  │
-           └─────────────────────────────┬─────────────────────────────┘
-                                         ▼
-           ┌───────────────────────────────────────────────────────────┐
-           │   Pass 2 — Gate 1: Automated De-AI & 10-Point Audit       │
-           │   scripts/deai_full_audit.py                              │
-           │   • Prose breathing, anti-defensive & humanizer rules     │
-           │   • Terminology lock, blindfold legends, pure 3-line XML  │
-           │   • Reference 1-to-1 check, metadata zero-trace, PDF math │
-           └─────────────────────────────┬─────────────────────────────┘
-                                         ▼
-           ┌───────────────────────────────────────────────────────────┐
-           │   Pass 3 — Gate 2: Q1-NeuroVeritas Neural Style Critic    │
-           │   scripts/score_manuscript.py (DeBERTa-v3-large, 435M)    │
-           │   • Symmetric 3-sentence sliding context window           │
-           │   • Post-hoc Temperature Scaling (T = 0.9719)             │
-           │   • Flags ONLY high-risk sentences (AI vs Non-Native)     │
-           │   • Loops flagged sentences + Q1 exemplars back to LLM    │
-           └─────────────────────────────┬─────────────────────────────┘
-                                         ▼
-                     ┌────────────────────────────────────────┐
-                     │   Submission-Ready Q1 Manuscript Pack  │
-                     └────────────────────────────────────────┘
-```
+**Q1-NeuroVeritas enforces strict Critic–Rewriter separation with anti-regression guardrails:**
+- **Flagship LLMs** handle clinical rewriting under strict numeric & polarity locks.
+- **Our local 435M neural critic** acts as an **offline, zero-API-cost, calibrated radar** — never rewriting text directly, only pinpointing exact sentences with residual **AI cadence** (`HIGH_AI`) or **non-native phrasing** (`HIGH_NON_NATIVE`).
+- **Bounded Diagnostic Closed-Loop (`scripts/select_best_rewrites.py`)**: Routes each flagged sentence to a cause-specific prescription, attaches section-matched **2018–2022 native Q1 exemplars**, iterates up to **3 rounds**, and **automatically selects `argmax(p_native)` among Gate-1-clean candidates (rolling back to the original sentence if all rounds regress)**.
 
 ---
 
 ## Verified Benchmarks (200 Unseen Test Papers, Zero Leakage)
 
-All evaluations are strictly **paper-level split (`pmcid` 80/10/10 across 2,000 unique papers: 1,600 train / 200 val / 200 test)** with **0 overlapping papers** and **0 overlapping sentences** between train, validation, and test.
+All evaluations use a strict **paper-level split (`pmcid` 80/10/10 across 2,000 unique papers: 1,600 train / 200 val / 200 test)** with **0 overlapping papers** and **0 overlapping sentences**.
+
+<p align="center">
+  <img src="roc_auc_en.png" alt="Q1-NeuroVeritas Held-Out ROC Curves & 6-Vendor AI Corpus Sources" width="78%" />
+</p>
 
 ### Dual-Mode Evaluation (Held-Out 200 Papers / 6,517 Sentences)
 
@@ -95,18 +75,18 @@ All evaluations are strictly **paper-level split (`pmcid` 80/10/10 across 2,000 
 
 ## Anti-Leakage & Anti-Shortcut Methodology
 
-1. **Pre-ChatGPT Pure-Blood Native Q1 Ground Truth (2018–2022)**:
-   - Harvested via NCBI PMC E-utilities across **35 Q1 clinical, anesthesiology, and critical care journals** strictly published between **2018 and 2022** (pre-ChatGPT).
-   - Enforced dual native-institution verification: **both first author and last/corresponding author** must be affiliated with native English-speaking institutions (US, UK, Canada, Australia, New Zealand, Ireland).
-2. **Topic-Matched Negative Synthesis**:
-   - Both `ai_style` (6 major LLM vendors) and `non_native` (topic-matched Chinglish rewrites + real non-native OA) are grounded on the same clinical topics and bound to their original `pmcid`, preventing drug-name or specialty shortcuts.
+1. **Pre-LLM Pure-Blood Native Q1 Ground Truth (2018–2022)**:
+   - Harvested via NCBI PMC E-utilities across **35 Q1 clinical, anesthesiology, and critical care journals** strictly published between **2018 and 2022**.
+   - Dual native-institution filter: **both first author and last/corresponding author** must be affiliated with native English-speaking institutions (US, UK, Canada, Australia, New Zealand, Ireland).
+2. **Topic-Matched Hard Negatives**:
+   - Both `ai_style` (6 major LLM families) and `non_native` (topic-matched Chinglish rewrites + real non-native OA) are grounded on the same clinical topics and bound to their source `pmcid`, eliminating drug-name or specialty shortcuts.
 3. **Noise Floor Demolition ($L_\infty$ Reduction)**:
    - **Low-Edit Fake-AI Filter**: Removed **8,987 lazy AI rewrites** (27.5% of raw synthetic pool) whose word-level Jaccard similarity to their native source exceeded `0.85` (<15% actual rewrite).
-   - **Zero-Style Boilerplate Filter**: Filtered pure IRB/ethics/registration and standard `P < 0.05` / `SPSS` software declarations identically across all 3 classes.
+   - **Zero-Style Boilerplate Filter**: Filtered pure IRB/ethics/registration and standard `P < 0.05` / software declarations identically across all 3 classes.
 4. **Shortcut-Free Symmetric 3-Sentence Context Window**:
-   - Constructed `[CTX_1] [SEP] [TARGET] [SEP] [CTX_2]` (`max_len = 320`) by sampling 2 non-adjacent sentences from the same `(pmcid, section, class)` identically across all 3 classes (eliminating adjacency/coherence shortcuts) plus **15% single-sentence dropout** for isolated-sentence robustness.
+   - Constructed `[CTX_1] [SEP] [TARGET] [SEP] [CTX_2]` (`max_len = 320`) by sampling 2 non-adjacent sentences from the same `(pmcid, section, class)` identically across all 3 classes, plus **15% single-sentence dropout** for isolated-sentence robustness.
 5. **Regularization & Calibration**:
-   - Trained with `label_smoothing = 0.05`, cosine LR schedule, 0.25-epoch fine-grained checkpointing (`load_best_model_at_end` on `risk_auroc`), and post-hoc **Temperature Scaling** (`T = 0.9719`) saved in `calibration.json`.
+   - Trained with `label_smoothing = 0.05`, cosine LR schedule, 0.25-epoch fine-grained checkpointing (`load_best_model_at_end` on `risk_auroc`), and post-hoc **Temperature Scaling** (`T = 0.9719`) stored in `calibration.json`.
 
 ---
 
@@ -120,14 +100,14 @@ cd q1-neuroveritas
 pip install -r requirements.txt
 ```
 
-Download `q1-neuroveritas-with-model.tar.gz` (~767 MB, containing the 830 MB FP16 `model.safetensors` weights) from the **[GitHub Releases (`v1.0.0`)](https://github.com/maytaghshi-dev/q1-neuroveritas/releases)** page and extract `model.safetensors` into `assets/style_critic_model/`:
+Download `q1-neuroveritas-with-model.tar.gz` (**767 MB**, containing the 830 MB FP16 `model.safetensors` weights) from **[GitHub Releases (`v1.0.0`)](https://github.com/maytaghshi-dev/q1-neuroveritas/releases/tag/v1.0.0)**:
 
 ```bash
-# Or install directly as a self-contained agent skill:
+gh release download v1.0.0 -R maytaghshi-dev/q1-neuroveritas -p q1-neuroveritas-with-model.tar.gz
 tar -xzf q1-neuroveritas-with-model.tar.gz -C ~/.hermes/skills/research/
 ```
 
-### 2. Run the Offline Neural Style Critic (`.md` or `.docx`)
+### 2. Score a Manuscript Offline (`.md` or `.docx`)
 
 Runs in **<1 second on GPU** and **~10–15 seconds on a thin-and-light laptop CPU** (<2 GB RAM):
 
@@ -137,7 +117,15 @@ python3 scripts/score_manuscript.py path/to/manuscript.md \
   --json-out style_scores.json
 ```
 
-### 3. Run the Unified De-AI + 10-Gate Publication Audit
+### 3. Best-of-N Argmax Rollback Selection (Multi-Round Anti-Regression)
+
+```bash
+python3 scripts/select_best_rewrites.py candidates.json \
+  --model-dir assets/style_critic_model \
+  --out-json winners.json
+```
+
+### 4. Unified De-AI + 10-Gate Publication Audit
 
 ```bash
 python3 scripts/deai_full_audit.py \
@@ -153,9 +141,14 @@ python3 scripts/deai_full_audit.py \
 
 ```text
 q1-neuroveritas/
+├── README.md / README_CN.md              # Bilingual documentation (EN / 简体中文)
 ├── SKILL.md                              # Agent skill specification (3-pass closed loop)
+├── graphical_abstract.png                # Publication-grade graphical abstract (3200x1800)
+├── roc_auc_en.png / roc_auc_logos.png    # Held-out 200-paper ROC/AUC curves (EN / CN)
+├── xhs_poster_cn.png                     # Chinese overview infographic (2160x2880)
 ├── scripts/
 │   ├── score_manuscript.py               # Offline DeBERTa-v3-large critic (3-sent window + T calibration)
+│   ├── select_best_rewrites.py           # Best-of-N Argmax Rollback selector (anti-regression)
 │   ├── deai_full_audit.py                # Unified 10-gate publication & De-AI auditor
 │   ├── audit.py                          # Prose breathing, register & anti-defensive checker
 │   ├── humanizer_check.py                # AI-ism pattern detector
@@ -166,22 +159,11 @@ q1-neuroveritas/
 │   ├── native-editor-qc-prompt.md        # Strict native-editor semantic QC prompt
 │   └── slm-style-critic.md               # Full corpus & training architecture notes
 └── assets/style_critic_model/
-    ├── config.json                       # DeBERTa-v3-large 3-class head config
-    ├── calibration.json                  # Temperature scaling (T=0.9719) & context_window=3
-    ├── eval_report.json                  # Full 200-paper held-out evaluation report
-    ├── native_q1_bank.jsonl              # 2,000 Pre-ChatGPT Q1 native style anchor sentences
+    ├── config.json / calibration.json / eval_report.json
+    ├── native_q1_bank.jsonl              # 2,000 Pre-LLM Q1 native style anchor sentences
     ├── tokenizer.json / tokenizer_config.json
     └── model.safetensors                 # (Download from GitHub Releases v1.0.0, 830 MB FP16)
 ```
-
----
-
-## 中文简介
-
-**Q1-NeuroVeritas** 是一套面向临床与生物医学 SCI 一区稿件的**离线去 AI 味、母语润色与双门禁质检框架**：
-- **自训 435M 神经文风裁判**（`DeBERTa-v3-large` FP16，轻薄本 CPU 10–15 秒离线扫完全文）：基于 2,000 篇 2018–2022（ChatGPT 出现前）纯血母语一区医学论文与 **六大主流 LLM 厂商（Qwen / MiMo / Gemini / DeepSeek / GPT / Claude Sonnet）** 均衡负样本训练，严格按论文级（`pmcid`）零泄漏切分；
-- **200 篇未见测试论文实测**：3 句滑窗模式 **6 厂 AI AUROC = `0.9882`、综合风险 AUROC = `0.9683`、Macro-F1 = `0.8837`**；纯单句零上下文模式 **AI AUROC = `0.9510`、Risk AUROC = `0.9085`**，六大厂商单厂召回率全线 ≥ 80%；
-- **大厨写 + 裁判验闭环**：绝不用小模型直接改写医学数据，而是由本地裁判精准揪出高风险 AI 腔/中式腔句子，搭配内置 2,000 句纯血一区母语样板库指导旗舰大模型定向精修，并内置完整 DeAI + 10 关双门禁审计脚本，开箱即用。
 
 ---
 
