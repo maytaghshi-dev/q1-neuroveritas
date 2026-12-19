@@ -1,6 +1,6 @@
 ---
 name: q1-neuroveritas
-description: Use when polishing academic papers. De-AI, QC & dual-gate.
+description: Use when polishing papers. De-AI, 5-pass QC & audit.
 version: 1.0.0
 author: Hermes Agent
 license: MIT
@@ -68,6 +68,14 @@ metadata:
     - **但所有改写必须通过自动化守恒守卫**（`scripts/check_numeric_conservation.py`）：改写前后所有数值、百分比、样本量、单位、置信区间及临床极性方向（`reduced / higher / uncertain / no difference`）必须 100% 守恒，漏数或极性反转直接一票否决。
 14. **学科自然基线认知（Discipline Natural Baseline vs. Goodhart Zero-Chasing）**：
     - 实测证明：2018–2022 纯血母语中科院一区医学文献天然具备 ~10% 的 AI 假阳性率（$P_{\text{AI}} > 0.5$）与约 0.60 的平均母语分。**严禁把“高危句清零”当作硬指标**，盲目刷 0 只会逼模型摧毁严密的学术医学句法。只要文章压入学科自然基线、清除了恶性模板套话即刻收兵。
+15. **小模型双锚点基线打分铁律（Dual-Anchor Baseline-to-Perfect Scoring for Small Models）**：
+    - **严禁无锚点绝对打分**：小模型（7B/8B/14B、Gemini Flash、DeBERTa）当裁判打分时，若直接打 0~1 分必然导致分数严重通胀（全挤在 0.85~0.95）或无序漂移。
+    - **绝不盲目重训**：打分漂移不是模型参数笨，而是缺乏刻度尺。严禁为了打分去搞 SFT/LoRA 微调（高成本标注且极易过拟合/灾难性遗忘）。
+    - **双锚点相对推进度**：打分统一转换为“相对增益刻度” $\text{Score} = (\text{当前} - \text{基线}) / (\text{完美} - \text{基线})$。
+      - 锚定 0.0 分（基线）：常规未优化产物/及格线，零实质增量不给分；
+      - 锚定 1.0 分（完美）：顶级专家金标准、逻辑细节无死角；
+    - **强制两步差值思考（Differential CoT）**：打分前强制模型依次输出：(a) 相比基线多了什么实质突破；(b) 相比完美还欠缺什么关键要素；最后才出数值；
+    - **四档物理阶梯锁定**：`0.0~0.2` 原地踏步，`0.3~0.5` 初级突破，`0.6~0.8` 高度逼近，`0.9~1.0` 金标准。详见 `references/dual-anchor-scoring-rubric.md`。
 
 ---
 
