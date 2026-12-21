@@ -18,22 +18,15 @@ import argparse
 import sys
 from pathlib import Path
 
+import os
+
 try:
     import torch
     import torch.nn as nn
     from transformers import AutoTokenizer, AutoModelForSequenceClassification
-except ModuleNotFoundError:
-    candidate_pythons = [
-        Path("/mnt/hdd3/research/q1_neurov_jepa_suite/.venv/bin/python"),
-        Path("/mnt/hdd3/research/academic_style_slm/.venv/bin/python"),
-        Path.home() / ".venv/bin/python",
-    ]
-    for py in candidate_pythons:
-        if py.exists():
-            import subprocess
-            res = subprocess.run([str(py)] + sys.argv)
-            sys.exit(res.returncode)
-    raise
+except ImportError as exc:
+    print(f"BLOCKED: Required deep learning dependencies (torch / transformers) missing in current interpreter ({sys.executable}): {exc}", file=sys.stderr)
+    sys.exit(2)
 
 SURGICAL_ACTIONS = [
     "ACTION_KEEP",
@@ -46,16 +39,48 @@ SURGICAL_ACTIONS = [
 
 ACTION_PRESCRIPTIONS = {
     "ACTION_KEEP": "Native Q1 academic prose. Retain sentence verbatim without paraphrasing.",
-    "ACTION_SPLIT_SENTENCE": "Breathless compound sentence (>=35 words or >=2 nested clauses). Split into two crisp declarative sentences at the primary coordinating or subordinating conjunction.",
-    "ACTION_ACTIVE_VOICE": "Bureaucratic agentless passive voice lock. Convert to active voice with explicit subject ('We evaluated...', 'The authors observed...').",
-    "ACTION_STRIP_FLUFF": "AI transitional fluff detected ('furthermore', 'pivotal', 'orchestrates', 'crucially'). Excise transitional fluff adverbs; preserve factual subject and predicate.",
-    "ACTION_NUMERIC_CONSERVE": "Statistical reporting inconsistency or missing interval. Verify point estimates and restore explicit 95% CI and exact P-values.",
-    "ACTION_PATHOPHYS_DOWN": "Vague conceptual hand-waving. Replace generic descriptions ('various cellular pathways') with concrete receptor, enzyme, or molecular targets."
+    "ACTION_SPLIT_SENTENCE": "Breathless compound sentence (>=35 words or >=2 nested clauses). Split into two crisp declarative sentences at the primary coordinating or subordinating conjunction. (CIRCUIT BREAKER: Max 3 attempts; if unresolved, fallback to original verbatim).",
+    "ACTION_ACTIVE_VOICE": "Bureaucratic agentless passive voice lock. Convert to active voice with explicit subject ('We evaluated...', 'The authors observed...'). (CIRCUIT BREAKER: Max 3 attempts; if unresolved, fallback to original verbatim).",
+    "ACTION_STRIP_FLUFF": "AI transitional fluff detected ('furthermore', 'pivotal', 'orchestrates', 'crucially'). Excise transitional fluff adverbs; preserve factual subject and predicate verbatim. (CIRCUIT BREAKER: Max 3 attempts; if unresolved, fallback to original verbatim).",
+    "ACTION_NUMERIC_CONSERVE": "Statistical reporting inconsistency or missing interval. Verify point estimates and restore explicit 95% CI and exact P-values. [RED LINE: Strictly forbidden to invent or fabricate numbers not in primary data!]",
+    "ACTION_PATHOPHYS_DOWN": "Vague conceptual hand-waving. Replace generic descriptions with concrete receptor, enzyme, or molecular targets ONLY IF established by author's data. [RED LINE: Strictly forbidden to invent unverified molecular mechanisms!]"
 }
 
-PRIMARY_CHECKPOINT = Path("/mnt/hdd3/research/q1_neurov_jepa_suite/checkpoints/task4_action_anchored_critic_best.pt")
-PRIMARY_BACKBONE_DIR = Path("/mnt/hdd3/research/academic_style_slm/models/deberta_v3_style_critic_v4")
-FALLBACK_MODEL_DIR = Path(__file__).resolve().parent.parent / "assets" / "style_critic_model"
+DEFAULT_ASSET_DIR = Path(__file__).resolve().parent.parent / "assets" / "style_critic_model"
+FALLBACK_CKPT_PATH = Path("/mnt/hdd3/research/q1_neurov_jepa_suite/checkpoints/task4_action_anchored_critic_best.pt")
+FALLBACK_BACKBONE_DIR = Path("/mnt/hdd3/research/academic_style_slm/models/deberta_v3_style_critic_v4")
+
+
+def resolve_artifacts(custom_ckpt=None, custom_backbone=None):
+    """Safely resolve model checkpoint and backbone with portable fallback."""
+    env_ckpt = os.getenv("Q1_ACTION_CHECKPOINT")
+    env_backbone = os.getenv("Q1_ACTION_BACKBONE")
+    
+    ckpt_candidates = [
+        Path(custom_ckpt) if custom_ckpt else None,
+        Path(env_ckpt) if env_ckpt else None,
+        FALLBACK_CKPT_PATH,
+        DEFAULT_ASSET_DIR / "action_head.pt"
+    ]
+    
+    backbone_candidates = [
+        Path(custom_backbone) if custom_backbone else None,
+        Path(env_backbone) if env_backbone else None,
+        FALLBACK_BACKBONE_DIR,
+        DEFAULT_ASSET_DIR
+    ]
+    
+    resolved_ckpt = next((p for p in ckpt_candidates if p and p.is_file()), None)
+    resolved_backbone = next((p for p in backbone_candidates if p and p.is_dir() and (p / "config.json").is_file()), None)
+    
+    if not resolved_ckpt or not resolved_backbone:
+        raise FileNotFoundError(
+            f"BLOCKED: Action critic model artifacts missing! "
+            f"Resolved Checkpoint: {resolved_ckpt}, Resolved Backbone: {resolved_backbone}. "
+            f"Random weight initialization is strictly forbidden in production."
+        )
+        
+    return resolved_ckpt, resolved_backbone
 
 
 class DualHeadDebertaActionCritic(nn.Module):
@@ -133,19 +158,21 @@ def split_body_sentences(text: str) -> list[tuple[str, str]]:
 
 @torch.no_grad()
 def score_sentences_action_anchored(
-    checkpoint_path: Path,
-    backbone_dir: Path,
-    sents: list[tuple[str, str]],
+    checkpoint_path=None,
+    backbone_dir=None,
+    sents: list = None,
     batch_size: int = 32,
     max_len: int = 320
 ) -> list[dict]:
+    if not sents:
+        return []
+    ckpt_path, bb_dir = resolve_artifacts(checkpoint_path, backbone_dir)
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    tokenizer = AutoTokenizer.from_pretrained(str(backbone_dir), local_files_only=True)
+    tokenizer = AutoTokenizer.from_pretrained(str(bb_dir), local_files_only=True)
     
-    model = DualHeadDebertaActionCritic(str(backbone_dir))
-    if checkpoint_path.exists():
-        ckpt = torch.load(checkpoint_path, map_location="cpu")
-        model.load_state_dict(ckpt, strict=False)
+    model = DualHeadDebertaActionCritic(str(bb_dir))
+    state = torch.load(ckpt_path, map_location="cpu", weights_only=True)
+    model.load_state_dict(state, strict=True)
     if device == "cpu":
         model = model.float()
     model.to(device).eval()
@@ -207,17 +234,16 @@ def score_sentences_action_anchored(
 
 
 def main():
-    ap = argparse.ArgumentParser()
+    ap = argparse.ArgumentParser(description="Q1-NeuroVeritas Academic Action Critic")
     ap.add_argument("input_file", help="Path to .md or .docx manuscript")
-    ap.add_argument("--ckpt", default=str(PRIMARY_CHECKPOINT))
-    ap.add_argument("--backbone", default=str(PRIMARY_BACKBONE_DIR))
+    ap.add_argument("--ckpt", default=None, help="Path to action critic checkpoint (.pt)")
+    ap.add_argument("--backbone", default=None, help="Path to DeBERTa-v3 backbone dir")
     ap.add_argument("--threshold", type=float, default=0.30)
     ap.add_argument("--json-out", default=None)
     ap.add_argument("--top-k", type=int, default=20)
     args = ap.parse_args()
 
-    ckpt_path = Path(args.ckpt)
-    backbone_dir = Path(args.backbone)
+    ckpt_path, backbone_dir = resolve_artifacts(args.ckpt, args.backbone)
 
     text = extract_text_from_file(Path(args.input_file))
     sents = split_body_sentences(text)
@@ -228,6 +254,7 @@ def main():
     flagged = [x for x in scored if x["calibrated_defect_score"] > 0.0]
 
     print(f"=== Q1-NeuroVeritas Action Critic Diagnostic Report ({Path(args.input_file).name}) ===")
+    print(f"Model Checkpoint: {ckpt_path.name} | Backbone: {backbone_dir.name}")
     print(f"Sentences Audited: {n} | Native-Clean (Score=0.00): {clean_count} ({clean_count/max(n,1)*100:.1f}%) | Surgical Actions Required: {len(flagged)}")
     
     print("\n[Top Surgical Rewrite Directives]:")
@@ -239,6 +266,8 @@ def main():
     if args.json_out:
         Path(args.json_out).write_text(json.dumps({
             "file": str(args.input_file),
+            "checkpoint": str(ckpt_path),
+            "backbone": str(backbone_dir),
             "sentences_audited": n,
             "clean_sentences": clean_count,
             "defect_sentences": len(flagged),

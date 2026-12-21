@@ -446,10 +446,17 @@ def check_sol_gate(sol_report_path: Path | None, ms_path: Path) -> tuple[int, li
         issues.append("[SOL GATE STALE] Sol audit report is older than the current manuscript file; re-run Sol after edits")
     if not re.search(r"Gate\s*H|标题与去工程黑话|标题审稿", txt, re.I):
         issues.append("[SOL GATE H MISSING] Sol report does not include mandatory Gate H heading & jargon review")
-    if re.search(r"\bFail\b|不予放行|驳回", txt) and not re.search(r"All Pass|Pass with Minor Comments", txt):
-        issues.append("[SOL GATE FAILED] Sol independent audit returned Fail")
-    elif not re.search(r"All Pass|Pass with Minor Comments", txt):
-        issues.append("[SOL GATE VERDICT] Sol report missing explicit 'All Pass' or 'Pass with Minor Comments' verdict")
+        
+    # Strict verdict detection: check for explicit verdict lines and forbid pass if failure/rejection keywords exist in verdict
+    has_fail = bool(re.search(r"(?i)(?:verdict|final\s+verdict|结论|审查结论|评审结果)\s*[:：]?\s*(?:.*?\b(?:fail|rejected|blocked|不予放行|驳回|未通过)\b)", txt))
+    has_explicit_fail = bool(re.search(r"\bGate\s*[A-H]\s*[:：]?\s*(?:Fail|不予放行|驳回)\b", txt, re.I))
+    has_explicit_pass = bool(re.search(r"(?i)(?:verdict|final\s+verdict|结论|审查结论|评审结果)\s*[:：]?\s*(?:.*?\b(?:all\s+pass|pass\s+with\s+minor\s+comments)\b)", txt))
+    has_verdict_phrase = bool(re.search(r"\b(?:All Pass|Pass with Minor Comments)\b", txt))
+
+    if has_fail or has_explicit_fail:
+        issues.append("[SOL GATE FAILED] Sol independent audit returned Fail or Gate Rejection")
+    elif not (has_explicit_pass or has_verdict_phrase):
+        issues.append("[SOL GATE VERDICT] Sol report missing verified 'All Pass' or 'Pass with Minor Comments' verdict")
     return len(issues), issues
 
 
