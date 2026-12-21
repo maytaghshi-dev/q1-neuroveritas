@@ -119,20 +119,23 @@ metadata:
 
 ### 第五遍·才读语言呼吸感与阻滞点（Language Cadence & Friction Points）
 - 从头到尾连贯通读，标出“需要回头看才能读懂”的卡顿点；
-- 运行确定性门禁与本地 SLM 小模型（`DeBERTa-v3-large` v4）：
+- 运行确定性门禁与本地动作对偶 SLM 裁判（`DeBERTa-v3-large` 435M FP16 v4，71,157 样本 Epoch 2.5 拐点锁死模型）：
   ```bash
-  export http_proxy=http://127.0.0.1:7890 https_proxy=http://127.0.0.1:7890
-  python3 scripts/deai_full_audit.py \
-    --ms /abs/path/manuscript.md \
-    --supp /abs/path/supplement.md \
-    --cover /abs/path/cover_letter.md \
-    --sub-dir /abs/path/deliverables \
-    --term-lock /abs/path/term_ledger.json \
-    [--sol-report /abs/path/sol_audit_report.md] \
-    [--verify-refs]
+  python3 scripts/score_manuscript.py /abs/path/manuscript.md \
+    --ckpt /mnt/hdd3/research/q1_neurov_jepa_suite/checkpoints/task4_action_anchored_critic_best.pt \
+    --top-k 20 \
+    --json-out /abs/path/action_critic_report.json
   ```
+- **六大确定性外科修改动作（Action-Guided Surgical Prescriptions）**：
+  模型逐句输出 `[Calibrated_Defect_Score, Surgical_Action, Action_Confidence]`，杜绝大模型“瞎猜盲改”：
+  1. `ACTION_KEEP`: 原文纯净 Q1 表达，强制放行，严禁换词扩写；
+  2. `ACTION_STRIP_FLUFF`: 假大空副词连词堆叠（*furthermore, it is pivotal to highlight*），强制剔除虚词，保留主干；
+  3. `ACTION_SPLIT_SENTENCE`: 复合从句过度嵌套（窒息句），在连词处一分为二拆为双短句；
+  4. `ACTION_ACTIVE_VOICE`: 官僚被动语态死锁（*was carefully performed by our team*），强制以第一人称复数主动语态重构（*We performed...*）；
+  5. `ACTION_NUMERIC_CONSERVE`: 数值浮夸或统计量缺失，强制核对点估计与 95% CI；
+  6. `ACTION_PATHOPHYS_DOWN`: 空泛手挥机制（*via unspecified pathways*），强制下沉到具体的受体或分子信号通路。
+- **改后即验闭环门禁（Closed-Loop Action Verification）**：改写后句子必须再次过审，唯有动作标签变为 `ACTION_KEEP` 且缺陷分归零（Score=0.00），才准合入手稿！
 - 中文成稿（$\ge 500$ 字）执行 `python3 scripts/lieflat/detect.py`；
-- 对高危句按原因分流（`HIGH_AI` 剥除假大空连词 / `HIGH_NON_NATIVE` 矫正介词与冠词），最多尝试 3 轮改写，通过 `scripts/select_best_rewrites.py` 执行 `argmax(p_native)` 择优并施加语义漂移惩罚，收益不足自动回退原句，压入自然基线即止。
 - **独立 7-Gate 双门禁终审**：按 `references/sol_standard_audit_prompt.md` 执行只读评审，产生包含 `## Gate H` 与 `All Pass / Pass with Minor Comments` 的终审报告。
 
 ---
